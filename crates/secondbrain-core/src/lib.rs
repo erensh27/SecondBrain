@@ -27,6 +27,7 @@ pub mod model;
 pub mod reminders;
 pub mod search;
 pub mod store;
+pub mod transfer;
 
 /// Crate version matching `Cargo.toml`.
 pub const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -202,6 +202,10 @@ impl Store {
         &self.conn
     }
 
+    pub(crate) fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
+    }
+
     /// Returns the latest applied migration version, or `0` if none have been applied.
     pub fn schema_version(&self) -> Result<i64> {
         let versions = migrations::applied_versions(&self.conn)?;
@@ -430,8 +434,14 @@ impl Store {
 
     /// Deletes only the attachment database row and returns it.
     ///
-    /// Never deletes the underlying content-addressed blob file on disk.
-    pub fn delete_attachment_record(&self, attachment_id: &str) -> Result<Attachment> {
+    /// Requires `confirm = true`. Never deletes the underlying content-addressed blob file on disk.
+    pub fn delete_attachment_record(&self, attachment_id: &str, confirm: bool) -> Result<Attachment> {
+        if !confirm {
+            return Err(SecondBrainError::Config(
+                "deletion requires explicit confirmation".to_string(),
+            ));
+        }
+
         let attachment = self
             .conn
             .query_row(

@@ -266,7 +266,7 @@ fn store_remove_unreferenced_blob_respects_confirm_and_refs() {
     assert!(blob_path.exists());
 
     // Delete referencing DB row; blob still exists until explicit cleanup.
-    let deleted = store.delete_attachment_record(&att.id).unwrap();
+    let deleted = store.delete_attachment_record(&att.id, true).unwrap();
     assert_eq!(deleted.id, att.id);
     assert!(blob_path.exists());
 
