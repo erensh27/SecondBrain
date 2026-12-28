@@ -24,6 +24,7 @@ pub mod config;
 pub mod error;
 pub mod extract;
 pub mod model;
+pub mod reminders;
 pub mod search;
 pub mod store;
 

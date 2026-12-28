@@ -5,13 +5,14 @@ pub mod migrations;
 
 use std::path::{Path, PathBuf};
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
 use crate::app_paths::AppPaths;
 use crate::config::CategorySpec;
 use crate::error::{Result, SecondBrainError};
+use crate::reminders::{effective_due_at, normalize_rfc3339_utc, DueNotification, Reminder};
 
 pub use self::attachments::BlobRef;
 
@@ -996,6 +997,177 @@ impl Store {
         }
         Ok(out)
     }
+
+    /// Creates a new reminder for `item_id` with a validated RFC 3339 `due_at` timestamp.
+    pub fn create_reminder(&self, item_id: &str, due_at: &str) -> Result<Reminder> {
+        let _item = self.get_item(item_id)?;
+        let canonical_due = normalize_rfc3339_utc(due_at)?;
+        let id = Uuid::new_v4().to_string();
+        let now = now_rfc3339();
+        self.conn.execute(
+            "INSERT INTO reminders (id, item_id, due_at, snoozed_until, fired_at, dismissed_at, created_at, updated_at)
+             VALUES (?1, ?2, ?3, NULL, NULL, NULL, ?4, ?5)",
+            params![id, item_id, canonical_due, now, now],
+        )?;
+        Ok(Reminder {
+            id,
+            item_id: item_id.to_string(),
+            due_at: canonical_due,
+            snoozed_until: None,
+            fired_at: None,
+            dismissed_at: None,
+            created_at: now.clone(),
+            updated_at: now,
+        })
+    }
+
+    /// Fetches a single reminder by ID, returning [`SecondBrainError::NotFound`] if missing.
+    pub fn get_reminder(&self, id: &str) -> Result<Reminder> {
+        self.conn
+            .query_row(
+                "SELECT id, item_id, due_at, snoozed_until, fired_at, dismissed_at, created_at, updated_at
+                 FROM reminders WHERE id = ?1",
+                params![id],
+                row_to_reminder,
+            )
+            .optional()?
+            .ok_or_else(|| SecondBrainError::NotFound(format!("reminder {id}")))
+    }
+
+    /// Lists all reminders for `item_id` ordered by effective due time ASC, `id ASC`.
+    pub fn list_reminders_for_item(&self, item_id: &str) -> Result<Vec<Reminder>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, item_id, due_at, snoozed_until, fired_at, dismissed_at, created_at, updated_at
+             FROM reminders WHERE item_id = ?1",
+        )?;
+        let rows = stmt.query_map(params![item_id], row_to_reminder)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        out.sort_by(|a, b| {
+            parse_utc_opt(effective_due_at(a))
+                .cmp(&parse_utc_opt(effective_due_at(b)))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(out)
+    }
+
+    /// Lists all non-dismissed reminders whose effective due time is `<= now + window`.
+    pub fn list_due_soon(&self, now: DateTime<Utc>, window: Duration) -> Result<Vec<Reminder>> {
+        let cutoff = now + window;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, item_id, due_at, snoozed_until, fired_at, dismissed_at, created_at, updated_at
+             FROM reminders WHERE dismissed_at IS NULL",
+        )?;
+        let rows = stmt.query_map([], row_to_reminder)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let reminder = row?;
+            if let Some(due_dt) = parse_utc_opt(effective_due_at(&reminder)) {
+                if due_dt <= cutoff {
+                    out.push((due_dt, reminder));
+                }
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+        Ok(out.into_iter().map(|(_, r)| r).collect())
+    }
+
+    /// Lists all non-dismissed, unfired reminders whose effective due time is `<= now`.
+    pub fn list_due_to_fire(&self, now: DateTime<Utc>) -> Result<Vec<DueNotification>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT r.id, r.item_id, i.title, r.due_at, r.snoozed_until
+             FROM reminders r
+             INNER JOIN items i ON i.id = r.item_id
+             WHERE r.dismissed_at IS NULL AND r.fired_at IS NULL",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, Option<String>>(4)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (reminder_id, item_id, item_title, due_at, snoozed_until) = row?;
+            let effective = snoozed_until.unwrap_or(due_at);
+            if let Some(due_dt) = parse_utc_opt(&effective) {
+                if due_dt <= now {
+                    out.push((
+                        due_dt,
+                        DueNotification {
+                            reminder_id,
+                            item_id,
+                            item_title,
+                            effective_due_at: effective,
+                            is_overdue: due_dt < now,
+                        },
+                    ));
+                }
+            }
+        }
+        out.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.reminder_id.cmp(&b.1.reminder_id))
+        });
+        Ok(out.into_iter().map(|(_, n)| n).collect())
+    }
+
+    /// Marks a reminder as fired at `now`.
+    pub fn mark_reminder_fired(&self, id: &str, now: DateTime<Utc>) -> Result<Reminder> {
+        let ts = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+        let changed = self.conn.execute(
+            "UPDATE reminders SET fired_at = ?1, updated_at = ?1 WHERE id = ?2",
+            params![ts, id],
+        )?;
+        if changed == 0 {
+            return Err(SecondBrainError::NotFound(format!("reminder {id}")));
+        }
+        self.get_reminder(id)
+    }
+
+    /// Snoozes a reminder by a strictly positive `duration`, clearing `fired_at` so it re-arms.
+    pub fn snooze_reminder(
+        &self,
+        id: &str,
+        now: DateTime<Utc>,
+        duration: Duration,
+    ) -> Result<Reminder> {
+        if duration <= Duration::zero() {
+            return Err(SecondBrainError::Config(
+                "snooze duration must be strictly positive".to_string(),
+            ));
+        }
+        let snoozed_until = (now + duration).to_rfc3339_opts(SecondsFormat::Secs, true);
+        let updated_at = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+        let changed = self.conn.execute(
+            "UPDATE reminders
+             SET snoozed_until = ?1, fired_at = NULL, updated_at = ?2
+             WHERE id = ?3",
+            params![snoozed_until, updated_at, id],
+        )?;
+        if changed == 0 {
+            return Err(SecondBrainError::NotFound(format!("reminder {id}")));
+        }
+        self.get_reminder(id)
+    }
+
+    /// Dismisses a reminder permanently at `now`.
+    pub fn dismiss_reminder(&self, id: &str, now: DateTime<Utc>) -> Result<Reminder> {
+        let ts = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+        let changed = self.conn.execute(
+            "UPDATE reminders SET dismissed_at = ?1, updated_at = ?1 WHERE id = ?2",
+            params![ts, id],
+        )?;
+        if changed == 0 {
+            return Err(SecondBrainError::NotFound(format!("reminder {id}")));
+        }
+        self.get_reminder(id)
+    }
 }
 
 fn now_rfc3339() -> String {
@@ -1130,4 +1302,23 @@ fn row_to_booking_fields(row: &rusqlite::Row<'_>) -> rusqlite::Result<BookingFie
         created_at: row.get(13)?,
         updated_at: row.get(14)?,
     })
+}
+
+fn row_to_reminder(row: &rusqlite::Row<'_>) -> rusqlite::Result<Reminder> {
+    Ok(Reminder {
+        id: row.get(0)?,
+        item_id: row.get(1)?,
+        due_at: row.get(2)?,
+        snoozed_until: row.get(3)?,
+        fired_at: row.get(4)?,
+        dismissed_at: row.get(5)?,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
+    })
+}
+
+fn parse_utc_opt(raw: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(raw)
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc))
 }
