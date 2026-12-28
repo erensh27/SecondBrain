@@ -20,6 +20,7 @@
 
 pub mod app_paths;
 pub mod error;
+pub mod store;
 
 /// Crate version matching `Cargo.toml`.
 pub const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");

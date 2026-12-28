@@ -17,6 +17,18 @@ pub enum SecondBrainError {
     /// No suitable application data directory could be resolved from the environment.
     #[error("Unable to determine application data directory")]
     DataDirUnavailable,
+
+    /// Wrapper around SQLite errors returned by `rusqlite`.
+    #[error("Database error: {0}")]
+    Database(#[from] rusqlite::Error),
+
+    /// Requested record was not found in the local store.
+    #[error("Not found: {0}")]
+    NotFound(String),
+
+    /// A schema migration failed to apply.
+    #[error("Migration {version} failed: {message}")]
+    Migration { version: i64, message: String },
 }
 
 #[cfg(test)]

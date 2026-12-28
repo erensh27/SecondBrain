@@ -6,7 +6,7 @@ Orchestrator ledger for the two-agent build loop (Agent B specs/reviews, Agent A
 
 | # | Checklist Item | Card | State | Commit | Notes |
 |---|---|---|---|---|---|
-| 0 | Workspace scaffold & architecture | CARD-01 | PENDING | — | Cargo workspace + `secondbrain-core` + `DEPENDENCIES.md` |
+| 0 | Workspace scaffold & architecture | CARD-01 | ACCEPTED | `43d8679` | Cargo workspace + `secondbrain-core` + `DEPENDENCIES.md` |
 | 2 | Local store & schema migrations | CARD-02 | PENDING | — | SQLite WAL, migrations, content-addressed attachments |
 | 3, 8 | Categories, config & local model client | CARD-03 | PENDING | — | `categories.yaml`, OpenAI-compatible client, corrections, reclassify |
 | 4 (extract), 5 | Attachments, text extraction & OCR | CARD-04 | PENDING | — | Any file accepted, PDF text, OCR, chunking, thumbnails |

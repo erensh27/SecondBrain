@@ -8,3 +8,4 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 
 ### Added
 - Initial project ledger and two-agent loop setup (`ROADMAP.md`, `CHANGELOG.md`).
+- Cargo workspace with `crates/secondbrain-core`, `AppPaths`, `SecondBrainError`, `DEPENDENCIES.md`, and `README.md` (CARD-01, `43d8679`).
