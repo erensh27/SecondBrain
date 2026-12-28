@@ -1,0 +1,24 @@
+# Rust build artifacts
+/target/
+target/
+
+# Node / frontend artifacts
+node_modules/
+dist/
+.svelte-kit/
+
+# Local SQLite and runtime data files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
