@@ -19,3 +19,23 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 - 10k-item release performance budget benchmark (`perf_budget.rs`), 1k-item smoke test, and measured report (`docs/performance-report.md`): cold start 0.56 ms, keyword p95 1.28 ms, hybrid p95 24.79 ms, smart p95 20.51 ms, idle RSS 14.03 MB (CARD-09, `6abb892`).
 - Tauri 2 desktop shell (`src-tauri/`) with `main` and `capture` windows, global shortcut, notification timer thread, system tray, `window_geometry.json` persistence, and lightweight TypeScript + Vite UI (`ui/`) with `Cmd/Ctrl-K` command palette, inline attachment previews, editable booking fields, one-click category corrections, reminders, and settings (CARD-10, `985bd91`).
 - End-to-end clean-DB verification test (`crates/secondbrain-core/tests/e2e_v001_flow.rs`) and `v0.0.1` release notes (`docs/release-notes-v0.0.1.md`) (CARD-11).
+
+
+### Changed
+- The desktop shell is native: `crates/app` draws the window itself with
+  `eframe`/`egui` and talks to `crates/secondbrain-core` through one adapter
+  module. The webview shell, its `src-tauri/` crate and the `ui/` frontend build
+  are removed, so no webview runtime, Node toolchain or frontend build step is
+  needed to build or run v0.0.1.
+- Classification falls back to the deterministic rules scorer whenever the model
+  endpoint is unset or does not answer, and the UI labels every item with what
+  actually decided it instead of implying a model was involved.
+- The window refuses to start when the library cannot be opened, printing the
+  reason and exiting with status 2 rather than running on a placeholder store.
+- A second launch takes a lock under the data directory and exits, instead of
+  opening a second window on the same database.
+
+### Fixed
+- Stored images are decoded from their bytes rather than their file name. A
+  content-addressed blob has no extension, so the previous path could not decode
+  one and showed "Image could not be decoded" instead of the picture.
