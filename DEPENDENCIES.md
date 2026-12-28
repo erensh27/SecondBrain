@@ -17,3 +17,5 @@ SecondBrain uses **permissive licenses only** (`MIT`, `Apache-2.0`, `BSD-2-Claus
 | `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | JSON parsing and serialization for `settings.json`, `examples_json`, and model API |
 | `serde_yaml_ng` | `0.10.0` | `MIT` | YAML parsing for user-editable `categories.yaml` |
 | `reqwest` | `0.13.5` | `MIT OR Apache-2.0` | Blocking HTTP client (`blocking`, `json`, `rustls` features) for local model endpoints |
+| `lopdf` | `0.48.0` | `MIT` | Pure-Rust PDF text extraction and PDF fixture generation in tests |
+| `image` | `0.25.10` | `MIT OR Apache-2.0` | Image decoding and PNG thumbnail generation (`png`, `jpeg`, `gif`, `bmp`, `tiff`, `webp`) |

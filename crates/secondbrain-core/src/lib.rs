@@ -21,6 +21,7 @@
 pub mod app_paths;
 pub mod config;
 pub mod error;
+pub mod extract;
 pub mod model;
 pub mod store;
 

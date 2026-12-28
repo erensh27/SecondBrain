@@ -81,10 +81,17 @@ impl AppPaths {
         self.data_dir.join("config.yaml")
     }
 
-    /// Creates the data directory and attachments subdirectory if they do not exist.
+    /// Returns the path to the generated PNG thumbnails directory.
+    pub fn thumbnails_dir(&self) -> PathBuf {
+        self.data_dir.join("thumbnails")
+    }
+
+    /// Creates the data directory, attachments subdirectory, and thumbnails subdirectory
+    /// if they do not exist.
     pub fn ensure_dirs(&self) -> Result<()> {
         std::fs::create_dir_all(&self.data_dir)?;
         std::fs::create_dir_all(self.attachments_dir())?;
+        std::fs::create_dir_all(self.thumbnails_dir())?;
         Ok(())
     }
 }

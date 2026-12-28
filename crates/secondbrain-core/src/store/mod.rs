@@ -52,7 +52,7 @@ pub struct UpdateItem {
 }
 
 /// Metadata record for a file attachment linked to an [`Item`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attachment {
     pub id: String,
     pub item_id: String,
@@ -85,6 +85,16 @@ pub struct ClassificationPreference {
     pub weight: f64,
     pub created_at: String,
     pub updated_at: String,
+}
+
+/// An indexed text chunk derived from an item or attachment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chunk {
+    pub id: String,
+    pub item_id: String,
+    pub attachment_id: Option<String>,
+    pub chunk_index: usize,
+    pub content: String,
 }
 
 /// Handle to the local SQLite database and content-addressed attachment store.
@@ -548,6 +558,91 @@ impl Store {
 
         Ok((updated_item, pref))
     }
+
+    /// Updates `extracted_text` on an existing attachment row.
+    pub fn set_attachment_extracted_text(
+        &self,
+        attachment_id: &str,
+        text: Option<&str>,
+    ) -> Result<()> {
+        let changed = self.conn.execute(
+            "UPDATE attachments SET extracted_text = ?1 WHERE id = ?2",
+            params![text, attachment_id],
+        )?;
+        if changed == 0 {
+            return Err(SecondBrainError::NotFound(format!(
+                "attachment {attachment_id}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Atomically replaces all stored chunks for `attachment_id` inside a transaction.
+    pub fn replace_attachment_chunks(
+        &self,
+        item_id: &str,
+        attachment_id: &str,
+        chunks: &[String],
+    ) -> Result<Vec<Chunk>> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM chunks WHERE attachment_id = ?1",
+            params![attachment_id],
+        )?;
+
+        let mut inserted = Vec::with_capacity(chunks.len());
+        for (idx, content) in chunks.iter().enumerate() {
+            let id = Uuid::new_v4().to_string();
+            let idx_i64 = i64::try_from(idx).unwrap_or(i64::MAX);
+            tx.execute(
+                "INSERT INTO chunks (id, item_id, attachment_id, chunk_index, content)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id, item_id, attachment_id, idx_i64, content],
+            )?;
+            inserted.push(Chunk {
+                id,
+                item_id: item_id.to_string(),
+                attachment_id: Some(attachment_id.to_string()),
+                chunk_index: idx,
+                content: content.clone(),
+            });
+        }
+
+        tx.commit()?;
+        Ok(inserted)
+    }
+
+    /// Lists all chunks belonging to `item_id` ordered by `attachment_id ASC, chunk_index ASC`.
+    pub fn list_chunks_for_item(&self, item_id: &str) -> Result<Vec<Chunk>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, item_id, attachment_id, chunk_index, content
+             FROM chunks
+             WHERE item_id = ?1
+             ORDER BY attachment_id ASC, chunk_index ASC",
+        )?;
+        let rows = stmt.query_map(params![item_id], row_to_chunk)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Lists all chunks belonging to `attachment_id` ordered by `chunk_index ASC`.
+    pub fn list_chunks_for_attachment(&self, attachment_id: &str) -> Result<Vec<Chunk>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, item_id, attachment_id, chunk_index, content
+             FROM chunks
+             WHERE attachment_id = ?1
+             ORDER BY chunk_index ASC",
+        )?;
+        let rows = stmt.query_map(params![attachment_id], row_to_chunk)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
 }
 
 fn now_rfc3339() -> String {
@@ -649,5 +744,16 @@ fn row_to_preference(row: &rusqlite::Row<'_>) -> rusqlite::Result<Classification
         weight: row.get(3)?,
         created_at: row.get(4)?,
         updated_at: row.get(5)?,
+    })
+}
+
+fn row_to_chunk(row: &rusqlite::Row<'_>) -> rusqlite::Result<Chunk> {
+    let chunk_index_i64: i64 = row.get(3)?;
+    Ok(Chunk {
+        id: row.get(0)?,
+        item_id: row.get(1)?,
+        attachment_id: row.get(2)?,
+        chunk_index: usize::try_from(chunk_index_i64).unwrap_or(0),
+        content: row.get(4)?,
     })
 }
