@@ -15,7 +15,7 @@ Orchestrator ledger for the two-agent build loop (Agent B specs/reviews, Agent A
 | 6 | Reminders & scheduling engine | CARD-07 | ACCEPTED | `363e294` | Due date/time, snooze, due-soon, firing state |
 | 10 | Data safety: export & import round-trip | CARD-08 | ACCEPTED | `f1eab49` | JSON + attachments folder export/import, delete guard |
 | 9 | Performance budget benchmarks | CARD-09 | ACCEPTED | `6abb892` | 10k items, cold start, search latency, memory report |
-| 1, 5, 6, 7, 8 | Tauri 2 desktop shell & UI | CARD-10 | PENDING | — | Capture window, main window, Cmd/Ctrl-K, tray, preview, settings |
+| 1, 5, 6, 7, 8 | Tauri 2 desktop shell & UI | CARD-10 | ACCEPTED | `985bd91` | Capture window, main window, Cmd/Ctrl-K, tray, preview, settings |
 | Done | E2E verification, release notes & tag | CARD-11 | PENDING | — | Clean-DB full flow, CHANGELOG/release notes, tag `v0.0.1` |
 
 ## Non-Negotiable Rules

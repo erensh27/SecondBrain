@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
 
-## [Unreleased]
+## [0.0.1] - 2026-12-28
 
 ### Added
 - Initial project ledger and two-agent loop setup (`ROADMAP.md`, `CHANGELOG.md`).
@@ -17,3 +17,5 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 - Pure-Rust reminders scheduling engine (`create_reminder`, `list_due_soon`, `list_due_to_fire`, `mark_reminder_fired`, `snooze_reminder`, `dismiss_reminder`, `DueNotification`) with zero migrations and zero new crates (CARD-07, `363e294`).
 - Full JSON + content-addressed blob `export_backup`/`import_backup` with SHA-256 pre-verification, transactional idempotent import, and `delete_attachment_record` confirmation guard (CARD-08, `f1eab49`).
 - 10k-item release performance budget benchmark (`perf_budget.rs`), 1k-item smoke test, and measured report (`docs/performance-report.md`): cold start 0.56 ms, keyword p95 1.28 ms, hybrid p95 24.79 ms, smart p95 20.51 ms, idle RSS 14.03 MB (CARD-09, `6abb892`).
+- Tauri 2 desktop shell (`src-tauri/`) with `main` and `capture` windows, global shortcut, notification timer thread, system tray, `window_geometry.json` persistence, and lightweight TypeScript + Vite UI (`ui/`) with `Cmd/Ctrl-K` command palette, inline attachment previews, editable booking fields, one-click category corrections, reminders, and settings (CARD-10, `985bd91`).
+- End-to-end clean-DB verification test (`crates/secondbrain-core/tests/e2e_v001_flow.rs`) and `v0.0.1` release notes (`docs/release-notes-v0.0.1.md`) (CARD-11).
