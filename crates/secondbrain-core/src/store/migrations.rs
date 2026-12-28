@@ -113,7 +113,62 @@ CREATE INDEX idx_reminders_due_at ON reminders(due_at);
 CREATE INDEX idx_chunks_item_id ON chunks(item_id);
 CREATE INDEX idx_classification_preferences_category_id ON classification_preferences(category_id);
 "#,
-}];
+    },
+    Migration {
+        version: 2,
+        name: "0002_fts_search",
+        sql: r#"
+CREATE VIRTUAL TABLE items_fts USING fts5(
+    item_id UNINDEXED,
+    title,
+    body,
+    source_url
+);
+
+CREATE VIRTUAL TABLE chunks_fts USING fts5(
+    chunk_id UNINDEXED,
+    item_id UNINDEXED,
+    content
+);
+
+INSERT INTO items_fts (item_id, title, body, source_url)
+SELECT id, title, body, COALESCE(source_url, '') FROM items;
+
+INSERT INTO chunks_fts (chunk_id, item_id, content)
+SELECT id, item_id, content FROM chunks;
+
+CREATE TRIGGER items_fts_ai AFTER INSERT ON items BEGIN
+    INSERT INTO items_fts (item_id, title, body, source_url)
+    VALUES (new.id, new.title, new.body, COALESCE(new.source_url, ''));
+END;
+
+CREATE TRIGGER items_fts_ad AFTER DELETE ON items BEGIN
+    DELETE FROM items_fts WHERE item_id = old.id;
+END;
+
+CREATE TRIGGER items_fts_au AFTER UPDATE ON items BEGIN
+    DELETE FROM items_fts WHERE item_id = old.id;
+    INSERT INTO items_fts (item_id, title, body, source_url)
+    VALUES (new.id, new.title, new.body, COALESCE(new.source_url, ''));
+END;
+
+CREATE TRIGGER chunks_fts_ai AFTER INSERT ON chunks BEGIN
+    INSERT INTO chunks_fts (chunk_id, item_id, content)
+    VALUES (new.id, new.item_id, new.content);
+END;
+
+CREATE TRIGGER chunks_fts_ad AFTER DELETE ON chunks BEGIN
+    DELETE FROM chunks_fts WHERE chunk_id = old.id;
+END;
+
+CREATE TRIGGER chunks_fts_au AFTER UPDATE ON chunks BEGIN
+    DELETE FROM chunks_fts WHERE chunk_id = old.id;
+    INSERT INTO chunks_fts (chunk_id, item_id, content)
+    VALUES (new.id, new.item_id, new.content);
+END;
+"#,
+    },
+];
 
 const CREATE_SCHEMA_MIGRATIONS_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS schema_migrations (

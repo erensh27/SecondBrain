@@ -97,6 +97,41 @@ pub struct Chunk {
     pub content: String,
 }
 
+/// A stored embedding vector joined with its owning chunk text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredEmbedding {
+    pub chunk_id: String,
+    pub item_id: String,
+    pub model: String,
+    pub dim: usize,
+    pub vector: Vec<f32>,
+    pub content: String,
+}
+
+/// Encodes a slice of `f32` values into little-endian bytes.
+pub fn encode_f32_le(values: &[f32]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(values.len() * 4);
+    for value in values {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes
+}
+
+/// Decodes little-endian bytes into a `Vec<f32>`, rejecting lengths not divisible by 4.
+pub fn decode_f32_le(bytes: &[u8]) -> Result<Vec<f32>> {
+    if !bytes.len().is_multiple_of(4) {
+        return Err(SecondBrainError::InvalidPath(format!(
+            "embedding blob length {} is not divisible by 4",
+            bytes.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4);
+    for &chunk in bytes.as_chunks::<4>().0 {
+        out.push(f32::from_le_bytes(chunk));
+    }
+    Ok(out)
+}
+
 /// Handle to the local SQLite database and content-addressed attachment store.
 pub struct Store {
     conn: Connection,
@@ -125,6 +160,10 @@ impl Store {
     /// Returns the resolved [`AppPaths`] backing this store.
     pub fn paths(&self) -> &AppPaths {
         &self.paths
+    }
+
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     /// Returns the latest applied migration version, or `0` if none have been applied.
@@ -640,6 +679,128 @@ impl Store {
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Atomically replaces all item-level chunks (`attachment_id IS NULL`) for `item_id`.
+    pub fn replace_item_chunks(&self, item_id: &str, chunks: &[String]) -> Result<Vec<Chunk>> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM chunks WHERE item_id = ?1 AND attachment_id IS NULL",
+            params![item_id],
+        )?;
+
+        let mut inserted = Vec::with_capacity(chunks.len());
+        for (idx, content) in chunks.iter().enumerate() {
+            let id = Uuid::new_v4().to_string();
+            let idx_i64 = i64::try_from(idx).unwrap_or(i64::MAX);
+            tx.execute(
+                "INSERT INTO chunks (id, item_id, attachment_id, chunk_index, content)
+                 VALUES (?1, ?2, NULL, ?3, ?4)",
+                params![id, item_id, idx_i64, content],
+            )?;
+            inserted.push(Chunk {
+                id,
+                item_id: item_id.to_string(),
+                attachment_id: None,
+                chunk_index: idx,
+                content: content.clone(),
+            });
+        }
+
+        tx.commit()?;
+        Ok(inserted)
+    }
+
+    /// Upserts an embedding vector for `chunk_id`, storing little-endian `f32` bytes.
+    ///
+    /// Rejects empty vectors (`dim == 0`).
+    pub fn upsert_chunk_embedding(
+        &self,
+        chunk_id: &str,
+        model: &str,
+        vector: &[f32],
+    ) -> Result<()> {
+        if vector.is_empty() {
+            return Err(SecondBrainError::Model(
+                "embedding vector must not be empty".to_string(),
+            ));
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let dim = i64::try_from(vector.len()).unwrap_or(i64::MAX);
+        let blob = encode_f32_le(vector);
+        self.conn.execute(
+            "INSERT INTO embeddings (id, chunk_id, model, dim, vector)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(chunk_id) DO UPDATE SET
+                 model = excluded.model,
+                 dim = excluded.dim,
+                 vector = excluded.vector",
+            params![id, chunk_id, model, dim, blob],
+        )?;
+        Ok(())
+    }
+
+    /// Lists stored embeddings joined with their chunk content, optionally filtered by `model`.
+    pub fn list_embeddings_with_chunks(&self, model: Option<&str>) -> Result<Vec<StoredEmbedding>> {
+        let mut out = Vec::new();
+        if let Some(model_name) = model {
+            let mut stmt = self.conn.prepare(
+                "SELECT e.chunk_id, c.item_id, e.model, e.dim, e.vector, c.content
+                 FROM embeddings e
+                 INNER JOIN chunks c ON c.id = e.chunk_id
+                 WHERE e.model = ?1",
+            )?;
+            let rows = stmt.query_map(params![model_name], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, Vec<u8>>(4)?,
+                    row.get::<_, String>(5)?,
+                ))
+            })?;
+            for row in rows {
+                let (chunk_id, item_id, model, dim, blob, content) = row?;
+                out.push(StoredEmbedding {
+                    chunk_id,
+                    item_id,
+                    model,
+                    dim: usize::try_from(dim).unwrap_or(0),
+                    vector: decode_f32_le(&blob)?,
+                    content,
+                });
+            }
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT e.chunk_id, c.item_id, e.model, e.dim, e.vector, c.content
+                 FROM embeddings e
+                 INNER JOIN chunks c ON c.id = e.chunk_id",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, Vec<u8>>(4)?,
+                    row.get::<_, String>(5)?,
+                ))
+            })?;
+            for row in rows {
+                let (chunk_id, item_id, model, dim, blob, content) = row?;
+                out.push(StoredEmbedding {
+                    chunk_id,
+                    item_id,
+                    model,
+                    dim: usize::try_from(dim).unwrap_or(0),
+                    vector: decode_f32_le(&blob)?,
+                    content,
+                });
+            }
         }
         Ok(out)
     }

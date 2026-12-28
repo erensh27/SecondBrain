@@ -11,3 +11,4 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 - Cargo workspace with `crates/secondbrain-core`, `AppPaths`, `SecondBrainError`, `DEPENDENCIES.md`, and `README.md` (CARD-01, `43d8679`).
 - Bundled SQLite WAL store, atomic `0001_initial_schema` migrations (8 tables + indexes), content-addressed copy-only attachment storage, and item/attachment CRUD APIs (CARD-02, `8d1e614`).
 - `categories.yaml` config loader/validator with ID-preserving sync, atomic `settings.json`, blocking `reqwest` OpenAI-compatible local model client with offline fallback, preference-learning category corrections, and `reclassify_all` (CARD-03, `e6b6e81`).
+- Accept-all attachment ingestion with MIME detection, pure-Rust PDF text extraction (`lopdf`), `tesseract` CLI OCR with `OcrUnavailable` fallback, overlapping UTF-8-safe chunking, `256px` PNG thumbnails (`image`), and safe `open_in_os_command` (CARD-04, `14aa00e`).
