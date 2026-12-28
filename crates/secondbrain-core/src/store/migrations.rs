@@ -168,6 +168,17 @@ CREATE TRIGGER chunks_fts_au AFTER UPDATE ON chunks BEGIN
 END;
 "#,
     },
+    Migration {
+        version: 3,
+        name: "0003_booking_fields_ext",
+        sql: r#"
+ALTER TABLE booking_fields ADD COLUMN origin TEXT;
+ALTER TABLE booking_fields ADD COLUMN destination TEXT;
+ALTER TABLE booking_fields ADD COLUMN user_verified INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_booking_fields_event_date ON booking_fields(event_date);
+CREATE INDEX idx_booking_fields_destination ON booking_fields(destination);
+"#,
+    },
 ];
 
 const CREATE_SCHEMA_MIGRATIONS_SQL: &str = r#"

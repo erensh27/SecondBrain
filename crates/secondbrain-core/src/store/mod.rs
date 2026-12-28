@@ -108,6 +108,41 @@ pub struct StoredEmbedding {
     pub content: String,
 }
 
+/// Structured booking, ticket, or receipt fields linked to an [`Item`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct BookingFields {
+    pub id: String,
+    pub item_id: String,
+    pub booking_type: Option<String>,
+    pub vendor: Option<String>,
+    pub reference_code: Option<String>,
+    pub origin: Option<String>,
+    pub destination: Option<String>,
+    pub travel_date: Option<String>,
+    pub location: Option<String>,
+    pub amount_cents: Option<i64>,
+    pub currency: Option<String>,
+    pub raw_confidence: Option<f64>,
+    pub user_verified: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Partial patch for creating or updating [`BookingFields`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BookingFieldsPatch {
+    pub booking_type: Option<String>,
+    pub vendor: Option<String>,
+    pub reference_code: Option<String>,
+    pub origin: Option<String>,
+    pub destination: Option<String>,
+    pub travel_date: Option<String>,
+    pub location: Option<String>,
+    pub amount_cents: Option<i64>,
+    pub currency: Option<String>,
+    pub raw_confidence: Option<f64>,
+}
+
 /// Encodes a slice of `f32` values into little-endian bytes.
 pub fn encode_f32_le(values: &[f32]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(values.len() * 4);
@@ -804,6 +839,163 @@ impl Store {
         }
         Ok(out)
     }
+
+    /// Fetches structured booking fields for `item_id`, if present.
+    pub fn get_booking_fields(&self, item_id: &str) -> Result<Option<BookingFields>> {
+        self.conn
+            .query_row(
+                "SELECT id, item_id, kind, vendor, reference_code, origin, destination, event_date, location, amount_cents, currency, confidence, user_verified, created_at, updated_at
+                 FROM booking_fields
+                 WHERE item_id = ?1",
+                params![item_id],
+                row_to_booking_fields,
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    /// Inserts or updates booking fields for `item_id`.
+    ///
+    /// When `user_verified` is `false` and an existing row is already marked `user_verified == true`,
+    /// the existing verified row is returned unchanged.
+    pub fn upsert_booking_fields(
+        &self,
+        item_id: &str,
+        fields: &BookingFieldsPatch,
+        user_verified: bool,
+    ) -> Result<BookingFields> {
+        if let Some(mut existing) = self.get_booking_fields(item_id)? {
+            if !user_verified && existing.user_verified {
+                return Ok(existing);
+            }
+
+            if fields.booking_type.is_some() {
+                existing.booking_type = fields.booking_type.clone();
+            }
+            if fields.vendor.is_some() {
+                existing.vendor = fields.vendor.clone();
+            }
+            if fields.reference_code.is_some() {
+                existing.reference_code = fields.reference_code.clone();
+            }
+            if fields.origin.is_some() {
+                existing.origin = fields.origin.clone();
+            }
+            if fields.destination.is_some() {
+                existing.destination = fields.destination.clone();
+            }
+            if fields.travel_date.is_some() {
+                existing.travel_date = fields.travel_date.clone();
+            }
+            if fields.location.is_some() {
+                existing.location = fields.location.clone();
+            }
+            if fields.amount_cents.is_some() {
+                existing.amount_cents = fields.amount_cents;
+            }
+            if fields.currency.is_some() {
+                existing.currency = fields.currency.clone();
+            }
+            if fields.raw_confidence.is_some() {
+                existing.raw_confidence = fields.raw_confidence;
+            }
+            existing.user_verified = existing.user_verified || user_verified;
+            existing.updated_at = now_rfc3339();
+
+            self.conn.execute(
+                "UPDATE booking_fields
+                 SET kind = ?1, vendor = ?2, reference_code = ?3, origin = ?4, destination = ?5,
+                     event_date = ?6, location = ?7, amount_cents = ?8, currency = ?9,
+                     confidence = ?10, user_verified = ?11, updated_at = ?12
+                 WHERE item_id = ?13",
+                params![
+                    existing.booking_type,
+                    existing.vendor,
+                    existing.reference_code,
+                    existing.origin,
+                    existing.destination,
+                    existing.travel_date,
+                    existing.location,
+                    existing.amount_cents,
+                    existing.currency,
+                    existing.raw_confidence,
+                    i64::from(existing.user_verified),
+                    existing.updated_at,
+                    item_id
+                ],
+            )?;
+            return Ok(existing);
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let now = now_rfc3339();
+        let row = BookingFields {
+            id,
+            item_id: item_id.to_string(),
+            booking_type: fields.booking_type.clone(),
+            vendor: fields.vendor.clone(),
+            reference_code: fields.reference_code.clone(),
+            origin: fields.origin.clone(),
+            destination: fields.destination.clone(),
+            travel_date: fields.travel_date.clone(),
+            location: fields.location.clone(),
+            amount_cents: fields.amount_cents,
+            currency: fields.currency.clone(),
+            raw_confidence: fields.raw_confidence,
+            user_verified,
+            created_at: now.clone(),
+            updated_at: now,
+        };
+        self.conn.execute(
+            "INSERT INTO booking_fields (
+                 id, item_id, kind, vendor, reference_code, origin, destination,
+                 event_date, location, amount_cents, currency, raw_json, confidence,
+                 user_verified, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12, ?13, ?14, ?15)",
+            params![
+                row.id,
+                row.item_id,
+                row.booking_type,
+                row.vendor,
+                row.reference_code,
+                row.origin,
+                row.destination,
+                row.travel_date,
+                row.location,
+                row.amount_cents,
+                row.currency,
+                row.raw_confidence,
+                i64::from(row.user_verified),
+                row.created_at,
+                row.updated_at
+            ],
+        )?;
+        Ok(row)
+    }
+
+    /// Applies a user-verified correction to an item's booking fields.
+    pub fn update_booking_fields(
+        &self,
+        item_id: &str,
+        patch: &BookingFieldsPatch,
+    ) -> Result<BookingFields> {
+        self.upsert_booking_fields(item_id, patch, true)
+    }
+
+    /// Lists all booking field rows ordered by `event_date ASC, item_id ASC`.
+    pub fn list_all_booking_fields(&self) -> Result<Vec<BookingFields>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, item_id, kind, vendor, reference_code, origin, destination, event_date, location, amount_cents, currency, confidence, user_verified, created_at, updated_at
+             FROM booking_fields
+             ORDER BY event_date ASC, item_id ASC",
+        )?;
+        let rows = stmt.query_map([], row_to_booking_fields)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
 }
 
 fn now_rfc3339() -> String {
@@ -916,5 +1108,26 @@ fn row_to_chunk(row: &rusqlite::Row<'_>) -> rusqlite::Result<Chunk> {
         attachment_id: row.get(2)?,
         chunk_index: usize::try_from(chunk_index_i64).unwrap_or(0),
         content: row.get(4)?,
+    })
+}
+
+fn row_to_booking_fields(row: &rusqlite::Row<'_>) -> rusqlite::Result<BookingFields> {
+    let verified_int: i64 = row.get(12)?;
+    Ok(BookingFields {
+        id: row.get(0)?,
+        item_id: row.get(1)?,
+        booking_type: row.get(2)?,
+        vendor: row.get(3)?,
+        reference_code: row.get(4)?,
+        origin: row.get(5)?,
+        destination: row.get(6)?,
+        travel_date: row.get(7)?,
+        location: row.get(8)?,
+        amount_cents: row.get(9)?,
+        currency: row.get(10)?,
+        raw_confidence: row.get(11)?,
+        user_verified: verified_int != 0,
+        created_at: row.get(13)?,
+        updated_at: row.get(14)?,
     })
 }

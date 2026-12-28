@@ -19,6 +19,7 @@
 //! - `transfer` — JSON and attachments export/import round-trip
 
 pub mod app_paths;
+pub mod bookings;
 pub mod config;
 pub mod error;
 pub mod extract;

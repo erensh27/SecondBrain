@@ -10,7 +10,7 @@ Orchestrator ledger for the two-agent build loop (Agent B specs/reviews, Agent A
 | 2 | Local store & schema migrations | CARD-02 | ACCEPTED | `8d1e614` | SQLite WAL, migrations, content-addressed attachments |
 | 3, 8 | Categories, config & local model client | CARD-03 | ACCEPTED | `e6b6e81` | `categories.yaml`, OpenAI-compatible client, corrections, reclassify |
 | 4 (extract), 5 | Attachments, text extraction & OCR | CARD-04 | ACCEPTED | `14aa00e` | Any file accepted, PDF text, OCR, chunking, thumbnails |
-| 4 (search) | Hybrid search (FTS5 + vector + RRF) | CARD-05 | PENDING | — | FTS5 + embeddings + RRF + why-matched snippets |
+| 4 (search) | Hybrid search (FTS5 + vector + RRF) | CARD-05 | ACCEPTED | `e11a210` | FTS5 + embeddings + RRF + why-matched snippets |
 | 4b | Structured booking & receipt fields | CARD-06 | PENDING | — | Extract fields, structured-first query, relative dates, fallback |
 | 6 | Reminders & scheduling engine | CARD-07 | PENDING | — | Due date/time, snooze, due-soon, firing state |
 | 10 | Data safety: export & import round-trip | CARD-08 | PENDING | — | JSON + attachments folder export/import, delete guard |

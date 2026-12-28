@@ -55,7 +55,7 @@ fn store_opens_with_wal_and_foreign_keys() {
 
     assert_eq!(store.journal_mode().unwrap(), "wal");
     assert!(store.foreign_keys_enabled().unwrap());
-    assert_eq!(store.schema_version().unwrap(), 2);
+    assert_eq!(store.schema_version().unwrap(), 3);
 
     let conn = Connection::open(paths.database_path()).unwrap();
     let expected_tables = [
@@ -88,11 +88,11 @@ fn store_migrations_are_idempotent() {
 
     {
         let store = Store::open(&paths).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 2);
+        assert_eq!(store.schema_version().unwrap(), 3);
     }
 
     let store = Store::open(&paths).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 2);
+    assert_eq!(store.schema_version().unwrap(), 3);
 
     let conn = Connection::open(paths.database_path()).unwrap();
     let count: i64 = conn
@@ -100,7 +100,7 @@ fn store_migrations_are_idempotent() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(count, 2);
+    assert_eq!(count, 3);
 }
 
 #[test]
