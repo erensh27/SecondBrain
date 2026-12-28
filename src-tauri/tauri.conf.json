@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SecondBrain",
+  "version": "0.0.1",
+  "identifier": "app.secondbrain.desktop",
+  "build": {
+    "frontendDist": "../ui/dist",
+    "beforeBuildCommand": "npm --prefix ../ui run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SecondBrain",
+        "url": "index.html",
+        "width": 1120,
+        "height": 740,
+        "visible": true,
+        "resizable": true
+      },
+      {
+        "label": "capture",
+        "title": "Capture",
+        "url": "capture.html",
+        "width": 560,
+        "height": 160,
+        "alwaysOnTop": true,
+        "decorations": false,
+        "resizable": false,
+        "visible": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.png"]
+  }
+}

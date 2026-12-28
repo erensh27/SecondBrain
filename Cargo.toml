@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/secondbrain-core"]
+members = ["crates/secondbrain-core", "src-tauri"]
 
 [workspace.package]
 version = "0.0.1"

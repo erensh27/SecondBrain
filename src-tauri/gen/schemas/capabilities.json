@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capabilities for SecondBrain main and capture windows","local":true,"windows":["main","capture"],"permissions":["core:default","global-shortcut:default","notification:default"]}}
