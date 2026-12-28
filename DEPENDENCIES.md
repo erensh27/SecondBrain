@@ -13,3 +13,7 @@ SecondBrain uses **permissive licenses only** (`MIT`, `Apache-2.0`, `BSD-2-Claus
 | `sha2` | `0.11.3` | `MIT OR Apache-2.0` | SHA-256 content hashing for content-addressed attachment storage |
 | `uuid` | `1.30.0` | `MIT OR Apache-2.0` | UUID v4 identifier generation (`v4` feature) for store records |
 | `chrono` | `0.4.46` | `MIT OR Apache-2.0` | UTC RFC 3339 timestamps (`clock`, `std` features) for store records and migrations |
+| `serde` | `1.0.230` | `MIT OR Apache-2.0` | Serialization/deserialization framework (`derive` feature) for config and API payloads |
+| `serde_json` | `1.0.157` | `MIT OR Apache-2.0` | JSON parsing and serialization for `settings.json`, `examples_json`, and model API |
+| `serde_yaml_ng` | `0.10.0` | `MIT` | YAML parsing for user-editable `categories.yaml` |
+| `reqwest` | `0.13.5` | `MIT OR Apache-2.0` | Blocking HTTP client (`blocking`, `json`, `rustls` features) for local model endpoints |

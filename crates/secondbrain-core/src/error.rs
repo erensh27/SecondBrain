@@ -29,6 +29,14 @@ pub enum SecondBrainError {
     /// A schema migration failed to apply.
     #[error("Migration {version} failed: {message}")]
     Migration { version: i64, message: String },
+
+    /// Invalid or malformed configuration file.
+    #[error("Configuration error: {0}")]
+    Config(String),
+
+    /// Error communicating with or interpreting output from a local model.
+    #[error("Model error: {0}")]
+    Model(String),
 }
 
 #[cfg(test)]

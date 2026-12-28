@@ -10,6 +10,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
 use crate::app_paths::AppPaths;
+use crate::config::CategorySpec;
 use crate::error::{Result, SecondBrainError};
 
 pub use self::attachments::BlobRef;
@@ -61,6 +62,29 @@ pub struct Attachment {
     pub sha256: String,
     pub extracted_text: Option<String>,
     pub created_at: String,
+}
+
+/// A stored category synced from `categories.yaml`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub examples: Vec<String>,
+    pub color: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// A learned classification preference signal from user corrections.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClassificationPreference {
+    pub id: String,
+    pub signal: String,
+    pub category_id: String,
+    pub weight: f64,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 /// Handle to the local SQLite database and content-addressed attachment store.
@@ -360,10 +384,218 @@ impl Store {
 
         attachments::remove_blob_file(&blob_path)
     }
+
+    /// Syncs `specs` into the `categories` table, preserving existing IDs when names
+    /// match case-insensitively and never deleting existing categories omitted from `specs`.
+    pub fn sync_categories(&self, specs: &[CategorySpec]) -> Result<Vec<Category>> {
+        let existing = self.list_categories()?;
+        let now = now_rfc3339();
+
+        for spec in specs {
+            let trimmed_name = spec.name.trim();
+            let trimmed_desc = spec.description.trim();
+            let examples_json = serde_json::to_string(&spec.examples)
+                .map_err(|err| SecondBrainError::Config(format!("failed to serialize examples: {err}")))?;
+
+            if let Some(found) = existing
+                .iter()
+                .find(|c| c.name.eq_ignore_ascii_case(trimmed_name))
+            {
+                self.conn.execute(
+                    "UPDATE categories
+                     SET name = ?1, description = ?2, examples_json = ?3, color = ?4, updated_at = ?5
+                     WHERE id = ?6",
+                    params![
+                        trimmed_name,
+                        trimmed_desc,
+                        examples_json,
+                        spec.color,
+                        now,
+                        found.id
+                    ],
+                )?;
+            } else {
+                let id = Uuid::new_v4().to_string();
+                self.conn.execute(
+                    "INSERT INTO categories (id, name, description, examples_json, color, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        id,
+                        trimmed_name,
+                        trimmed_desc,
+                        examples_json,
+                        spec.color,
+                        now,
+                        now
+                    ],
+                )?;
+            }
+        }
+
+        self.list_categories()
+    }
+
+    /// Lists all categories ordered by `name ASC`.
+    pub fn list_categories(&self) -> Result<Vec<Category>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, description, examples_json, color, created_at, updated_at
+             FROM categories
+             ORDER BY name ASC",
+        )?;
+        let rows = stmt.query_map([], row_to_category)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Fetches a single category by ID, returning [`SecondBrainError::NotFound`] if missing.
+    pub fn get_category(&self, id: &str) -> Result<Category> {
+        self.conn
+            .query_row(
+                "SELECT id, name, description, examples_json, color, created_at, updated_at
+                 FROM categories WHERE id = ?1",
+                params![id],
+                row_to_category,
+            )
+            .optional()?
+            .ok_or_else(|| SecondBrainError::NotFound(format!("category {id}")))
+    }
+
+    /// Lists all stored classification preferences ordered by `weight DESC, signal ASC`.
+    pub fn list_classification_preferences(&self) -> Result<Vec<ClassificationPreference>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, signal, category_id, weight, created_at, updated_at
+             FROM classification_preferences
+             ORDER BY weight DESC, signal ASC",
+        )?;
+        let rows = stmt.query_map([], row_to_preference)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Reassigns an item's category with confidence `1.0` and records or increments
+    /// the deterministic preference signal for `(signal, new_category_id)`.
+    pub fn correct_item_category(
+        &self,
+        item_id: &str,
+        new_category_id: &str,
+    ) -> Result<(Item, ClassificationPreference)> {
+        let _existing_item = self.get_item(item_id)?;
+        let _category = self.get_category(new_category_id)?;
+
+        let updated_item = self.update_item(
+            item_id,
+            UpdateItem {
+                category_id: Some(Some(new_category_id.to_string())),
+                category_confidence: Some(Some(1.0)),
+                ..Default::default()
+            },
+        )?;
+
+        let signal = derive_preference_signal(&updated_item);
+        let now = now_rfc3339();
+
+        let existing_pref = self
+            .conn
+            .query_row(
+                "SELECT id, signal, category_id, weight, created_at, updated_at
+                 FROM classification_preferences
+                 WHERE signal = ?1 AND category_id = ?2",
+                params![signal, new_category_id],
+                row_to_preference,
+            )
+            .optional()?;
+
+        let pref = if let Some(mut pref) = existing_pref {
+            pref.weight += 1.0;
+            pref.updated_at = now;
+            self.conn.execute(
+                "UPDATE classification_preferences
+                 SET weight = ?1, updated_at = ?2
+                 WHERE id = ?3",
+                params![pref.weight, pref.updated_at, pref.id],
+            )?;
+            pref
+        } else {
+            let id = Uuid::new_v4().to_string();
+            let pref = ClassificationPreference {
+                id,
+                signal,
+                category_id: new_category_id.to_string(),
+                weight: 1.0,
+                created_at: now.clone(),
+                updated_at: now,
+            };
+            self.conn.execute(
+                "INSERT INTO classification_preferences (id, signal, category_id, weight, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    pref.id,
+                    pref.signal,
+                    pref.category_id,
+                    pref.weight,
+                    pref.created_at,
+                    pref.updated_at
+                ],
+            )?;
+            pref
+        };
+
+        Ok((updated_item, pref))
+    }
 }
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Nanos, true)
+}
+
+fn derive_preference_signal(item: &Item) -> String {
+    if let Some(url) = &item.source_url {
+        if let Some(host) = extract_normalized_host(url) {
+            return format!("domain:{host}");
+        }
+    }
+
+    if let Some(token) = item
+        .title
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|t| t.len() >= 3)
+    {
+        return format!("title:{}", token.to_ascii_lowercase());
+    }
+
+    format!("kind:{}", item.kind.to_ascii_lowercase())
+}
+
+fn extract_normalized_host(raw_url: &str) -> Option<String> {
+    let trimmed = raw_url.trim();
+    let without_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let authority = without_scheme
+        .split(&['/', '?', '#'][..])
+        .next()?;
+    let host_port = authority
+        .rsplit('@')
+        .next()
+        .unwrap_or(authority);
+    let host = if let Some(rest) = host_port.strip_prefix('[') {
+        rest.split(']').next()?
+    } else {
+        host_port.split(':').next()?
+    };
+    let lower = host.to_ascii_lowercase();
+    let stripped = lower.strip_prefix("www.").unwrap_or(&lower);
+    if stripped.is_empty() {
+        None
+    } else {
+        Some(stripped.to_string())
+    }
 }
 
 fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Item> {
@@ -392,5 +624,30 @@ fn row_to_attachment(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> {
         sha256: row.get(5)?,
         extracted_text: row.get(6)?,
         created_at: row.get(7)?,
+    })
+}
+
+fn row_to_category(row: &rusqlite::Row<'_>) -> rusqlite::Result<Category> {
+    let examples_json: String = row.get(3)?;
+    let examples: Vec<String> = serde_json::from_str(&examples_json).unwrap_or_default();
+    Ok(Category {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        examples,
+        color: row.get(4)?,
+        created_at: row.get(5)?,
+        updated_at: row.get(6)?,
+    })
+}
+
+fn row_to_preference(row: &rusqlite::Row<'_>) -> rusqlite::Result<ClassificationPreference> {
+    Ok(ClassificationPreference {
+        id: row.get(0)?,
+        signal: row.get(1)?,
+        category_id: row.get(2)?,
+        weight: row.get(3)?,
+        created_at: row.get(4)?,
+        updated_at: row.get(5)?,
     })
 }
