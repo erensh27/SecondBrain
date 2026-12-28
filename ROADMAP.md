@@ -1,6 +1,6 @@
 # SecondBrain v0.0.1 Roadmap
 
-Orchestrator ledger for the two-agent build loop (Agent B specs/reviews, Agent A builds). One card in flight at a time.
+Orchestrator ledger for the build loop. One card in flight at a time.
 
 ## Checklist Status
 
@@ -15,12 +15,12 @@ Orchestrator ledger for the two-agent build loop (Agent B specs/reviews, Agent A
 | 6 | Reminders & scheduling engine | CARD-07 | ACCEPTED | `363e294` | Due date/time, snooze, due-soon, firing state |
 | 10 | Data safety: export & import round-trip | CARD-08 | ACCEPTED | `f1eab49` | JSON + attachments folder export/import, delete guard |
 | 9 | Performance budget benchmarks | CARD-09 | ACCEPTED | `6abb892` | 10k items, cold start, search latency, memory report |
-| 1, 5, 6, 7, 8 | Tauri 2 desktop shell & UI | CARD-10 | ACCEPTED | `985bd91` | Capture window, main window, Cmd/Ctrl-K, tray, preview, settings |
-| Done | E2E verification, release notes & tag | CARD-11 | ACCEPTED | `755cf74` | Clean-DB full flow, CHANGELOG/release notes, tag `v0.0.1` |
+| 1, 5, 6, 7, 8 | Native desktop shell & UI | CARD-10 | ACCEPTED | this branch | Capture overlay, main window, `Ctrl+K`, list, detail pane, inline attachment previews, category corrections, reminders, settings, single-instance lock |
+| Done | E2E verification, release notes & tag | CARD-11 | ACCEPTED | `755cf74` | Clean-DB full flow, CHANGELOG/release notes |
 
 ## Non-Negotiable Rules
 
-1. Rust only for product code (webview UI only as rendering surface).
+1. Rust only for product code.
 2. Never name any other note, bookmark, or second-brain app/product.
 3. Permissively licensed crates only, tracked in `DEPENDENCIES.md`.
 4. English only.
