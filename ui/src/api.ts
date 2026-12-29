@@ -136,6 +136,13 @@ export interface TransferSummaryDto {
   classification_preferences: number;
 }
 
+export interface CategoryPreviewDto {
+  category_id: string | null;
+  category_name: string;
+  confidence: number;
+  source: string;
+}
+
 export const api = {
   getAppInfo: () => invoke<AppInfo>("get_app_info"),
   listItems: (limit = 200, offset = 0) =>
@@ -146,6 +153,7 @@ export const api = {
     text: string;
     source_url: string | null;
     attachment_paths: string[];
+    due_at?: string | null;
   }) => invoke<ItemDetailDto>("create_item_capture", { payload }),
   updateItem: (payload: {
     id: string;
@@ -163,6 +171,8 @@ export const api = {
   deleteAttachment: (attachmentId: string, confirm: boolean) =>
     invoke<AttachmentDto>("delete_attachment", { attachmentId, confirm }),
   listCategories: () => invoke<CategoryDto[]>("list_categories"),
+  previewCategory: (text: string) =>
+    invoke<CategoryPreviewDto>("preview_category", { text }),
   correctItemCategory: (itemId: string, categoryId: string) =>
     invoke<ItemDto>("correct_item_category", { itemId, categoryId }),
   updateBookingFields: (payload: {
@@ -178,6 +188,8 @@ export const api = {
     invoke<PaletteEntryDto[]>("command_palette_search", { query }),
   listDueSoonReminders: () =>
     invoke<ReminderDto[]>("list_due_soon_reminders"),
+  listActiveReminders: () =>
+    invoke<ReminderDto[]>("list_active_reminders"),
   createReminder: (itemId: string, dueAt: string) =>
     invoke<ReminderDto>("create_reminder", { itemId, dueAt }),
   snoozeReminder: (reminderId: string, minutes: number) =>

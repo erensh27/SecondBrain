@@ -15,8 +15,8 @@ use secondbrain_core::model::{reclassify_all, ModelClient};
 use secondbrain_core::reminders::default_due_soon_window;
 use secondbrain_core::search::SearchOptions;
 use secondbrain_core::store::{
-    Attachment, BookingFields, BookingFieldsPatch, Category, Chunk, Item, NewItem, Store,
-    UpdateItem,
+    Attachment, BookingFields, BookingFieldsPatch, Category, Chunk, ClassificationPreference,
+    Item, NewItem, Store, UpdateItem,
 };
 use secondbrain_core::transfer::{export_backup, import_backup};
 use serde::{Deserialize, Serialize};
@@ -280,12 +280,22 @@ pub struct TransferSummaryDto {
     pub classification_preferences: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CategoryPreviewDto {
+    pub category_id: Option<String>,
+    pub category_name: String,
+    pub confidence: f64,
+    pub source: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreateCapturePayload {
     pub text: String,
     pub source_url: Option<String>,
     #[serde(default)]
     pub attachment_paths: Vec<String>,
+    #[serde(default)]
+    pub due_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -402,6 +412,157 @@ pub fn filter_palette_entries(
     out
 }
 
+const RULE_STOPWORDS: &[&str] = &[
+    "the", "and", "for", "with", "from", "this", "that", "your", "into", "over", "have", "will",
+    "would", "should", "could", "about", "after", "before", "just", "some", "more", "than", "then",
+];
+
+fn tokenize_for_rules(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut buf = String::new();
+    for ch in text.chars() {
+        if ch.is_alphanumeric() {
+            buf.extend(ch.to_lowercase());
+        } else if !buf.is_empty() {
+            if buf.len() >= 2 && !RULE_STOPWORDS.contains(&buf.as_str()) {
+                out.push(buf.clone());
+            }
+            buf.clear();
+        }
+    }
+    if buf.len() >= 2 && !RULE_STOPWORDS.contains(&buf.as_str()) {
+        out.push(buf);
+    }
+    out
+}
+
+/// Deterministic zero-network scorer over category metadata and user correction preferences.
+pub fn predict_category_local(
+    text: &str,
+    categories: &[Category],
+    preferences: &[ClassificationPreference],
+) -> CategoryPreviewDto {
+    if categories.is_empty() || text.trim().is_empty() {
+        return CategoryPreviewDto {
+            category_id: None,
+            category_name: "Uncategorized".to_string(),
+            confidence: 0.0,
+            source: "none".to_string(),
+        };
+    }
+
+    let tokens = tokenize_for_rules(text);
+    if tokens.is_empty() {
+        return CategoryPreviewDto {
+            category_id: None,
+            category_name: "Uncategorized".to_string(),
+            confidence: 0.0,
+            source: "rules".to_string(),
+        };
+    }
+
+    let mut pref_boost: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
+    for pref in preferences {
+        let sig = pref.signal.to_ascii_lowercase();
+        if text.to_ascii_lowercase().contains(&sig) {
+            *pref_boost.entry(pref.category_id.as_str()).or_insert(0.0) +=
+                pref.weight.min(5.0) * 1.25;
+        }
+    }
+
+    let mut best: Option<(&Category, f64)> = None;
+    let mut total = 0.0_f64;
+
+    for cat in categories {
+        let mut score = *pref_boost.get(cat.id.as_str()).unwrap_or(&0.0);
+        let name_toks = tokenize_for_rules(&cat.name);
+        let desc_toks = tokenize_for_rules(&cat.description);
+        let example_toks: Vec<String> = cat
+            .examples
+            .iter()
+            .flat_map(|ex| tokenize_for_rules(ex))
+            .collect();
+
+        for tok in &tokens {
+            if name_toks.contains(tok) {
+                score += 4.0;
+            }
+            if example_toks.contains(tok) {
+                score += 2.5;
+            }
+            if desc_toks.contains(tok) {
+                score += 1.0;
+            }
+        }
+
+        // Domain hints keep common captures snappy even with terse default descriptions.
+        let lower_name = cat.name.to_ascii_lowercase();
+        let lower_text = text.to_ascii_lowercase();
+        if (lower_name.contains("booking") || lower_name.contains("travel"))
+            && ["train", "flight", "ticket", "pnr", "hotel", "invoice", "receipt", "bus"]
+                .iter()
+                .any(|kw| lower_text.contains(kw))
+        {
+            score += 3.5;
+        }
+        if lower_name.contains("read")
+            && ["http://", "https://", "article", "essay", "blog", "paper"]
+                .iter()
+                .any(|kw| lower_text.contains(kw))
+        {
+            score += 3.0;
+        }
+        if lower_name.contains("task")
+            && ["todo", "remind", "deadline", "tomorrow", "submit", "call", "buy"]
+                .iter()
+                .any(|kw| lower_text.contains(kw))
+        {
+            score += 2.5;
+        }
+
+        if score > 0.0 {
+            total += score;
+            if best.is_none_or(|(_, s)| score > s) {
+                best = Some((cat, score));
+            }
+        }
+    }
+
+    match best {
+        Some((cat, top)) if total > 0.0 => {
+            let share = top / total;
+            let evidence = (top / 8.0).min(1.0);
+            let confidence = (share * (0.55 + 0.45 * evidence)).clamp(0.1, 0.95);
+            CategoryPreviewDto {
+                category_id: Some(cat.id.clone()),
+                category_name: cat.name.clone(),
+                confidence,
+                source: "rules".to_string(),
+            }
+        }
+        _ => {
+            let fallback = categories
+                .iter()
+                .find(|c| c.name.to_ascii_lowercase().contains("note"))
+                .or_else(|| categories.first());
+            match fallback {
+                Some(cat) => CategoryPreviewDto {
+                    category_id: Some(cat.id.clone()),
+                    category_name: cat.name.clone(),
+                    confidence: 0.0,
+                    source: "rules".to_string(),
+                },
+                None => CategoryPreviewDto {
+                    category_id: None,
+                    category_name: "Uncategorized".to_string(),
+                    confidence: 0.0,
+                    source: "none".to_string(),
+                },
+            }
+        }
+    }
+}
+
 fn load_detail_locked(store: &Store, item_id: &str) -> Result<ItemDetailDto, String> {
     let item = store.get_item(item_id).map_err(err_str)?;
     let booking_fields = store
@@ -500,14 +661,23 @@ pub fn create_item_capture(
         "note"
     };
 
+    let cats = store.list_categories().unwrap_or_default();
+    let prefs = store.list_classification_preferences().unwrap_or_default();
+    let guessed = predict_category_local(trimmed, &cats, &prefs);
+    let initial_conf = if guessed.confidence > 0.0 {
+        Some(guessed.confidence)
+    } else {
+        None
+    };
+
     let item = store
         .create_item(NewItem {
             title,
             body: trimmed.to_string(),
             source_url: payload.source_url,
             kind: kind.to_string(),
-            category_id: None,
-            category_confidence: None,
+            category_id: guessed.category_id,
+            category_confidence: initial_conf,
         })
         .map_err(err_str)?;
 
@@ -523,6 +693,13 @@ pub fn create_item_capture(
         }
     }
 
+    if let Some(due_at) = payload.due_at.as_deref() {
+        let trimmed_due = due_at.trim();
+        if !trimmed_due.is_empty() {
+            store.create_reminder(&item.id, trimmed_due).map_err(err_str)?;
+        }
+    }
+
     let detail = load_detail_locked(&store, &item.id)?;
     let _ = app.emit("items-changed", ());
     Ok(detail)
@@ -530,11 +707,12 @@ pub fn create_item_capture(
 
 #[tauri::command]
 pub fn update_item(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     payload: UpdateItemPayload,
 ) -> Result<ItemDto, String> {
     let store = state.store.lock().map_err(err_str)?;
-    store
+    let updated = store
         .update_item(
             &payload.id,
             UpdateItem {
@@ -545,13 +723,21 @@ pub fn update_item(
             },
         )
         .map(ItemDto::from)
-        .map_err(err_str)
+        .map_err(err_str)?;
+    let _ = app.emit("items-changed", ());
+    Ok(updated)
 }
 
 #[tauri::command]
-pub fn delete_item(state: State<'_, AppState>, item_id: String) -> Result<(), String> {
+pub fn delete_item(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    item_id: String,
+) -> Result<(), String> {
     let store = state.store.lock().map_err(err_str)?;
-    store.delete_item(&item_id).map_err(err_str)
+    store.delete_item(&item_id).map_err(err_str)?;
+    let _ = app.emit("items-changed", ());
+    Ok(())
 }
 
 #[tauri::command]
@@ -730,6 +916,26 @@ pub fn command_palette_search(
     let cats = store.list_categories().map_err(err_str)?;
     let items = store.list_items(50, 0).map_err(err_str)?;
     Ok(filter_palette_entries(&query, &cats, &items))
+}
+
+#[tauri::command]
+pub fn preview_category(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<CategoryPreviewDto, String> {
+    let store = state.store.lock().map_err(err_str)?;
+    let cats = store.list_categories().map_err(err_str)?;
+    let prefs = store.list_classification_preferences().map_err(err_str)?;
+    Ok(predict_category_local(&text, &cats, &prefs))
+}
+
+#[tauri::command]
+pub fn list_active_reminders(state: State<'_, AppState>) -> Result<Vec<ReminderDto>, String> {
+    let store = state.store.lock().map_err(err_str)?;
+    store
+        .list_due_soon(Utc::now(), Duration::days(3650))
+        .map(|list| list.into_iter().map(ReminderDto::from).collect())
+        .map_err(err_str)
 }
 
 #[tauri::command]
@@ -943,5 +1149,50 @@ mod tests {
         let travel = filter_palette_entries("travel", &cats, &items);
         assert_eq!(travel.len(), 1);
         assert_eq!(travel[0].kind, "category");
+    }
+
+    #[test]
+    fn local_category_predictor_matches_keywords_and_preferences() {
+        let cats = vec![
+            Category {
+                id: "c-notes".to_string(),
+                name: "Notes".to_string(),
+                description: "Everyday notes and ideas.".to_string(),
+                examples: vec!["standup notes".to_string()],
+                color: None,
+                created_at: "2026-12-28T00:00:00Z".to_string(),
+                updated_at: "2026-12-28T00:00:00Z".to_string(),
+            },
+            Category {
+                id: "c-bookings".to_string(),
+                name: "Bookings & Receipts".to_string(),
+                description: "Travel tickets, PNR confirmations, and receipts.".to_string(),
+                examples: vec!["train ticket delhi".to_string()],
+                color: None,
+                created_at: "2026-12-28T00:00:00Z".to_string(),
+                updated_at: "2026-12-28T00:00:00Z".to_string(),
+            },
+        ];
+
+        let ticket = predict_category_local("Train ticket Mumbai to Delhi PNR 1234", &cats, &[]);
+        assert_eq!(ticket.category_id.as_deref(), Some("c-bookings"));
+        assert!(ticket.confidence > 0.5);
+        assert_eq!(ticket.source, "rules");
+
+        let unknown = predict_category_local("qqq zzz", &cats, &[]);
+        assert_eq!(unknown.category_id.as_deref(), Some("c-notes"));
+        assert_eq!(unknown.confidence, 0.0);
+
+        let prefs = vec![ClassificationPreference {
+            id: "p1".to_string(),
+            signal: "dentist".to_string(),
+            category_id: "c-bookings".to_string(),
+            weight: 3.0,
+            created_at: "2026-12-28T00:00:00Z".to_string(),
+            updated_at: "2026-12-28T00:00:00Z".to_string(),
+        }];
+        let learned = predict_category_local("Dentist appointment Tuesday", &cats, &prefs);
+        assert_eq!(learned.category_id.as_deref(), Some("c-bookings"));
+        assert!(learned.confidence > 0.4);
     }
 }
