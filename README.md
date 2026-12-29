@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3ea875?style=flat-square)](DEPENDENCIES.md)
 [![Core](https://img.shields.io/badge/core-Rust-e6e8eb?style=flat-square)](crates/secondbrain-core)
 [![Shell](https://img.shields.io/badge/desktop-Tauri%202-24c8db?style=flat-square)](src-tauri)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-6e7787?style=flat-square)](https://github.com/erensh27/SecondBrain/releases/latest)
+[![Platforms](https://img.shields.io/badge/platform-Linux%20x64-6e7787?style=flat-square)](https://github.com/erensh27/SecondBrain/releases/tag/v0.0.2)
 
 <br />
 
@@ -24,11 +24,10 @@ SecondBrain keeps notes, links, files, and reminders in a single SQLite database
 
 ## Download
 
-Grab ready-to-run installers from the [latest GitHub Release (`v0.0.2`)](https://github.com/erensh27/SecondBrain/releases/tag/v0.0.2):
+Grab ready-to-run Linux installers from the [latest GitHub Release (`v0.0.2`)](https://github.com/erensh27/SecondBrain/releases/tag/v0.0.2):
 
-- **Windows (x64):** `SecondBrain_0.0.2_x64-setup.exe` (NSIS) or `SecondBrain_0.0.2_x64_en-US.msi`
-- **Linux (x64):** `SecondBrain_0.0.2_amd64.deb` (Debian/Ubuntu 22.04+) or `SecondBrain_0.0.2_amd64.AppImage` (portable)
-- **Verify:** `SHA256SUMS.txt` is attached to every release. *(macOS builds are not included yet.)*
+- **Linux (x64):** `SecondBrain_0.0.2_amd64.deb` (Debian/Ubuntu) or `SecondBrain_0.0.2_amd64.AppImage` (portable)
+- **Verify:** `SHA256SUMS.txt` is attached to every release. *(Windows and macOS builds are deferred for now.)*
 
 ## Interface Tour
 

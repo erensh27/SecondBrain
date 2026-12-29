@@ -10,26 +10,15 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: Build (${{ matrix.artifact }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            bundles: deb,appimage
-            artifact: linux-x64
-          - os: windows-latest
-            bundles: nsis,msi
-            artifact: windows-x64
+  build-linux:
+    name: Build (linux-x64)
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -72,14 +61,12 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace
 
-      - name: Build Tauri installers (${{ matrix.bundles }})
+      - name: Build Tauri Linux installers (deb,appimage)
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: npx --yes @tauri-apps/cli@^2 build --bundles ${{ matrix.bundles }}
+        run: npx --yes @tauri-apps/cli@^2 build --bundles deb,appimage
 
       - name: Collect Linux installers
-        if: runner.os == 'Linux'
-        shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist-release
@@ -87,25 +74,16 @@ jobs:
           cp target/release/bundle/appimage/*.AppImage dist-release/
           ls -lh dist-release/
 
-      - name: Collect Windows installers
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
-          Copy-Item "target/release/bundle/nsis/*-setup.exe" dist-release/
-          Copy-Item "target/release/bundle/msi/*.msi" dist-release/
-          Get-ChildItem dist-release/
-
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: linux-x64
           path: dist-release/*
           if-no-files-found: error
 
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: build-linux
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 

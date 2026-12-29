@@ -7,15 +7,15 @@ The format is based on Keep a Changelog, and this project adheres to Semantic Ve
 ## [0.0.2] - 2026-12-29
 
 ### Added
-- Prebuilt downloadable desktop binaries via GitHub Actions for **Windows (x64)** (`.exe` NSIS installer and `.msi`) and **Linux (x64)** (`.AppImage` and `.deb`), plus `SHA256SUMS.txt`.
-- Multi-resolution SecondBrain brand icons (`32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, multi-size Windows `icon.ico`).
+- Prebuilt downloadable desktop binaries for **Linux (x64)** (`SecondBrain_0.0.2_amd64.deb` and `SecondBrain_0.0.2_amd64.AppImage`), plus `SHA256SUMS.txt`.
+- Multi-resolution SecondBrain brand icons (`32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`).
 - Deterministic zero-network local category scorer (`predict_category_local`) and `preview_category` IPC command for live category prediction while typing, honoring saved `classification_preferences`.
 - `list_active_reminders` IPC command and optional `due_at` on `create_item_capture`.
 - OSS `README.md` with UI/UX screenshot gallery (`docs/screenshots/`), architecture overview, keyboard shortcuts, and measured performance budget.
 
 ### Changed
 - Rebuilt `ui/` (`styles.css`, `main.ts`, `capture.ts`, `format.ts`, `icons.ts`) with persistent non-destructive DOM patching (zero flicker or focus loss), instant debounced search-as-you-type with `<mark>` highlights and match-source badges (`booking`, `hybrid`, `closest`), sticky `"due now"` reminder bar (`Snooze 10m` / `Done`), animated `Ctrl+N` Capture modal, grouped `Ctrl+K` Command Palette, booking ticket strip with collapsible editor, auto-previewed attachments, inline 2-step delete confirmations, quick reminder presets (`+30m`, `+2h`, `Tomorrow`, `+1w`), full keyboard navigation (`j`/`k`, `↑`/`↓`, `/`, `Ctrl+N`, `Ctrl+K`, `Ctrl+,`, `Esc`), tuned dark/light neutral contrast, and `color-scheme` scrollbars.
-- Enabled Tauri 2 bundling (`bundle.active: true`) for `deb`, `appimage`, `nsis`, and `msi`, and bumped workspace/UI versions to `0.0.2`.
+- Enabled Tauri 2 bundling (`bundle.active: true`) for Linux (`deb`, `appimage`), scoped `.github/workflows/release.yml` to Linux x64, and bumped workspace/UI versions to `0.0.2`.
 
 ## [0.0.1] - 2026-12-28
 

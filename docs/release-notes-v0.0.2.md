@@ -1,21 +1,20 @@
 # SecondBrain v0.0.2
 
-SecondBrain `v0.0.2` delivers a major desktop UI/UX polish and ships **direct-download installers for Windows and Linux** built cleanly via GitHub Actions (macOS builds are not included in this release).
+SecondBrain `v0.0.2` delivers a major desktop UI/UX polish and ships **direct-download Linux (x64) packages** (Windows and macOS builds are deferred for now).
 
 ## Downloads
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **Windows (x64)** | `SecondBrain_0.0.2_x64-setup.exe` | Recommended NSIS installer (bootstraps WebView2 if missing) |
-| **Windows (x64)** | `SecondBrain_0.0.2_x64_en-US.msi` | Standard Windows MSI installer |
-| **Linux (x64)** | `SecondBrain_0.0.2_amd64.deb` | Debian / Ubuntu 22.04+ package |
-| **Linux (x64)** | `SecondBrain_0.0.2_amd64.AppImage` | Portable single-file app (`chmod +x` and run) |
-| **Checksums** | `SHA256SUMS.txt` | Verify integrity with `sha256sum -c` or `Get-FileHash` |
+| **Linux (x64)** | `SecondBrain_0.0.2_amd64.deb` | Debian / Ubuntu 24.04+ package (`10.5 MiB`) |
+| **Linux (x64)** | `SecondBrain_0.0.2_amd64.AppImage` | Portable single-file app (`84.7 MiB`; `chmod +x` and run) |
+| **Checksums** | `SHA256SUMS.txt` | Verify integrity with `sha256sum -c SHA256SUMS.txt` |
 
-> **Platform notes**
-> - **Windows:** Binaries are unsigned in `v0.0.2`, so SmartScreen may show an *"Unknown publisher"* warning — choose **More info → Run anyway** if you trust the download.
-> - **Linux:** Built on Ubuntu 22.04 for broad glibc compatibility. For OCR on scanned images, install `tesseract-ocr` and `tesseract-ocr-eng` (`PATH`). If your distro lacks FUSE for AppImage, run with `--appimage-extract-and-run` or use the `.deb` package.
-> - **macOS:** Not built for `v0.0.2`.
+> **Linux notes**
+> - Install the `.deb` with `sudo apt install ./SecondBrain_0.0.2_amd64.deb`.
+> - For the `.AppImage`, run `chmod +x SecondBrain_0.0.2_amd64.AppImage && ./SecondBrain_0.0.2_amd64.AppImage` (or pass `--appimage-extract-and-run` if FUSE is unavailable).
+> - Optional OCR for scanned images uses local `tesseract-ocr` and `tesseract-ocr-eng` on `PATH`.
+> - Windows and macOS builds are not included in `v0.0.2`.
 
 ## What's New in v0.0.2
 
@@ -28,13 +27,13 @@ SecondBrain `v0.0.2` delivers a major desktop UI/UX polish and ships **direct-do
 - **Booking ticket strip** — Displays extracted `Origin → Destination`, booking type, travel date, and verification state with a collapsible editor.
 - **Auto-previewed attachments & inline confirmations** — First image/text attachment opens immediately; humanized file sizes; 2-step inline delete confirmations replace modal browser dialogs.
 - **Refined dark & light themes** — Calibrated contrast, custom theme-matched scrollbars, crisp 1.6px-stroke SVG icons, `120ms`/`180ms` transitions, and `prefers-reduced-motion` support.
-- **Multi-resolution brand icon** — New PNG set (`32x32` through `512x512`) and multi-size Windows `.ico`.
+- **Multi-resolution brand icon** — New PNG set (`32x32` through `512x512`).
 
 ### Packaging & IPC
 - Deterministic zero-network local category scorer (`predict_category_local`) honoring saved `classification_preferences`, exposed via `preview_category` and applied automatically on capture when offline.
 - `list_active_reminders` IPC command and optional `due_at` on `create_item_capture`.
 - Live `"items-changed"` broadcasts across `update_item` and `delete_item`.
-- Automated GitHub Actions release workflow (`.github/workflows/release.yml`) for Windows x64 and Linux x64.
+- Automated Linux-only GitHub Actions release workflow (`.github/workflows/release.yml`).
 - OSS-ready `README.md` with UI/UX screenshot tour (`docs/screenshots/`).
 
 ## Core Performance Budget (10,000 items, release)
@@ -54,4 +53,4 @@ From [`docs/performance-report.md`](performance-report.md):
 - `npm --prefix ui run build` passed (`tsc --noEmit && vite build`).
 - `cargo test --workspace` passed (`71 passed; 0 failed; 0 ignored`).
 - `cargo clippy --workspace --all-targets -- -D warnings` passed with zero warnings.
-- Full release installers compiled and verified on `ubuntu-22.04` and `windows-latest` via GitHub Actions.
+- Linux `.deb` and `.AppImage` bundles built and checksummed cleanly.
