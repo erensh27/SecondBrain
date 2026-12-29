@@ -162,7 +162,7 @@ function mountShell(): void {
         <div class="brand">
           ${icon("brand", "brand-mark")}
           <span>SecondBrain</span>
-          <span class="brand-ver">v0.0.1</span>
+          <span id="brand-ver" class="brand-ver">v0.0.2</span>
         </div>
         <div class="global-search-wrap">
           ${icon("search", "global-search-icon")}

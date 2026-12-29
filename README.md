@@ -4,11 +4,11 @@
 
 **A private, local-first desktop app to capture a thought in under a second, file it into your own categories, and find it months later by describing it.**
 
-[![Version](https://img.shields.io/badge/version-0.0.1-5b9aff?style=flat-square)](https://github.com/erensh27/SecondBrain/releases/tag/v0.0.1)
+[![Version](https://img.shields.io/badge/version-0.0.2-5b9aff?style=flat-square)](https://github.com/erensh27/SecondBrain/releases/tag/v0.0.2)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3ea875?style=flat-square)](DEPENDENCIES.md)
 [![Core](https://img.shields.io/badge/core-Rust-e6e8eb?style=flat-square)](crates/secondbrain-core)
 [![Shell](https://img.shields.io/badge/desktop-Tauri%202-24c8db?style=flat-square)](src-tauri)
-[![Local Only](https://img.shields.io/badge/sync-none%20%7C%20local%20SQLite-6e7787?style=flat-square)](#data-safety--backups)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-6e7787?style=flat-square)](https://github.com/erensh27/SecondBrain/releases/latest)
 
 <br />
 
@@ -21,6 +21,14 @@
 ---
 
 SecondBrain keeps notes, links, files, and reminders in a single SQLite database on your own machine. Forward a randomly named train ticket PDF, and searching **"train ticket delhi january"** or **"flight to delhi next month"** still surfaces it — with extracted booking fields, inline preview, and matching snippet. No account, no cloud, no telemetry, and no background server to babysit.
+
+## Download
+
+Grab ready-to-run installers from the [latest GitHub Release (`v0.0.2`)](https://github.com/erensh27/SecondBrain/releases/tag/v0.0.2):
+
+- **Windows (x64):** `SecondBrain_0.0.2_x64-setup.exe` (NSIS) or `SecondBrain_0.0.2_x64_en-US.msi`
+- **Linux (x64):** `SecondBrain_0.0.2_amd64.deb` (Debian/Ubuntu 22.04+) or `SecondBrain_0.0.2_amd64.AppImage` (portable)
+- **Verify:** `SHA256SUMS.txt` is attached to every release. *(macOS builds are not included yet.)*
 
 ## Interface Tour
 
@@ -156,7 +164,7 @@ All data stays under your platform application data directory (`SECONDBRAIN_DATA
 
 ## Documentation & License
 
-- [Roadmap (`ROADMAP.md`)](ROADMAP.md) · [Changelog (`CHANGELOG.md`)](CHANGELOG.md) · [Release Notes (`v0.0.1`)](docs/release-notes-v0.0.1.md)
+- [Roadmap (`ROADMAP.md`)](ROADMAP.md) · [Changelog (`CHANGELOG.md`)](CHANGELOG.md) · [Release Notes (`v0.0.2`)](docs/release-notes-v0.0.2.md)
 - [Performance Report](docs/performance-report.md) · [Dependencies Ledger](DEPENDENCIES.md) · [ADRs (`docs/decisions/`)](docs/decisions/)
 
 Licensed under **MIT OR Apache-2.0**.
